@@ -52,6 +52,33 @@ static bool MobileTouchCursorHidden = true;
 static bool MobilePointerDragCandidate = false;
 static int MobilePointerDragStartX = 0;
 static int MobilePointerDragStartY = 0;
+/* Fingers whose down was outside the viewport: MobilePinch_Down /
+ * MobileTouchGesture_Begin were never called for them, so their up must
+ * not touch pinch/gesture state either. */
+static long long MobileUntrackedFingers[4];
+static int MobileUntrackedCount = 0;
+
+static void mobile_mark_untracked(long long finger)
+{
+	for (int i = 0; i < MobileUntrackedCount; ++i) {
+		if (MobileUntrackedFingers[i] == finger) return;
+	}
+	if (MobileUntrackedCount < (int)(sizeof(MobileUntrackedFingers) / sizeof(MobileUntrackedFingers[0]))) {
+		MobileUntrackedFingers[MobileUntrackedCount++] = finger;
+	}
+}
+
+static int mobile_clear_untracked(long long finger)
+{
+	for (int i = 0; i < MobileUntrackedCount; ++i) {
+		if (MobileUntrackedFingers[i] == finger) {
+			MobileUntrackedCount--;
+			MobileUntrackedFingers[i] = MobileUntrackedFingers[MobileUntrackedCount];
+			return 1;
+		}
+	}
+	return 0;
+}
 #endif
 
 LRESULT FAR PASCAL _export Windows_Procedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
@@ -909,6 +936,9 @@ static void mac_sdl_pump_events(bool allow_idle_delay)
 					}
 				}
 				if (!mobile_logical_point(event.tfinger.x, event.tfinger.y, &x, &y)) {
+					/* Outside the viewport: never registered with pinch or
+					 * gesture, so remember it to ignore its motion/up too. */
+					mobile_mark_untracked((long long)event.tfinger.fingerId);
 					break;
 				}
 				float window_x = 0.0f;
@@ -927,6 +957,12 @@ static void mac_sdl_pump_events(bool allow_idle_delay)
 			case SDL_FINGERMOTION: {
 				int x = 0;
 				int y = 0;
+				if (mobile_clear_untracked((long long)event.tfinger.fingerId)) {
+					/* Finger was never registered (down outside viewport);
+					 * re-mark it so its up is ignored too. */
+					mobile_mark_untracked((long long)event.tfinger.fingerId);
+					break;
+				}
 				if (MobileMenu_Owns(&MobileMenuState, (long long)event.tfinger.fingerId)) {
 					break;
 				}
@@ -971,6 +1007,11 @@ static void mac_sdl_pump_events(bool allow_idle_delay)
 				}
 				if (MobileDpad_Owns(&MobileDpadState, (long long)event.tfinger.fingerId)) {
 					MobileDpad_Up(&MobileDpadState, (long long)event.tfinger.fingerId);
+					break;
+				}
+				if (mobile_clear_untracked((long long)event.tfinger.fingerId)) {
+					/* Down was outside the viewport and never registered
+					 * with pinch or gesture; ignore this up too. */
 					break;
 				}
 				if (MobilePinch_BothActive(&MobilePinch)) {

@@ -62,3 +62,16 @@ add_test(NAME connection COMMAND connection_test)
 find_package(Python3 COMPONENTS Interpreter REQUIRED)
 add_test(NAME combat_rng COMMAND "${Python3_EXECUTABLE}"
     "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_engine_regression.py" "${CMAKE_BINARY_DIR}")
+
+# Header-only mobile touch tests: pure logic, compiled against a minimal
+# windows.h stub. (tests/mobile_zoom_input_test.cpp includes the whole SDL
+# runtime and is intentionally not wired in here.)
+foreach(mobile_test IN ITEMS
+        mobile_key_message mobile_pan mobile_rubber_band mobile_touch_buttons
+        mobile_touch_gesture mobile_touch_menu mobile_zoom)
+    add_executable(${mobile_test}_test tests/${mobile_test}_test.cpp)
+    target_include_directories(${mobile_test}_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/PORT/MAC/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/stubs)
+    add_test(NAME ${mobile_test} COMMAND ${mobile_test}_test)
+endforeach()
