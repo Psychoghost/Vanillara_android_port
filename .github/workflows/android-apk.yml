@@ -11,7 +11,20 @@ permissions:
   contents: write
 
 jobs:
+  mobile-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and run mobile touch tests
+        run: |
+          for t in mobile_key_message mobile_pan mobile_rubber_band mobile_touch_buttons mobile_touch_gesture mobile_touch_menu mobile_zoom; do
+            echo "=== $t ==="
+            g++ -std=c++14 -Wall -Wextra -I PORT/MAC/include -I tests/stubs -o "/tmp/${t}_test" "tests/${t}_test.cpp"
+            "/tmp/${t}_test"
+          done
+
   build:
+    needs: mobile-tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
